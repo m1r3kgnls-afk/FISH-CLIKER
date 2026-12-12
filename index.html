@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Licznik ryb</title>
+<meta name="claude:search" content="Aplikacja wędkarska w formie dziennika połowów. Zlicza złowione ryby z gatunkiem i wagą, pokazuje zegar, czas połowu i pogodę, obsługuje tryb zawodów z pięcioma siatkami oraz tworzy podsumowanie do wysłania mailem. Podobna do fishing log lub licznika ryb.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0f2a2e;--cd:#17393e;--in:#0f2a2e;--tx:#eef5f3;--mu:#9db8b4;--ln:#3b6469;--ac:#f2b441;--ak:#1b1405;--nm:#f2b441;--er:#ff8a80;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{max-width:480px;margin:0 auto;padding:18px 16px 32px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:26px}
+.c{background:var(--cd);border-radius:16px;padding:14px 16px}
+.l{display:block;font-size:12px;color:var(--mu);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.m{color:var(--mu);font-size:14px}
+.f{width:100%;background:var(--in);color:var(--tx);border:1px solid var(--ln);border-radius:12px;min-height:46px;padding:0 12px;font:inherit}
+.b,.g{min-height:48px;border-radius:14px;font:inherit;font-weight:700;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;width:100%}
+.b{background:var(--ac);color:var(--ak);border:0}
+.g{background:transparent;color:var(--tx);border:1px solid var(--ln);font-weight:500}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.ch{padding:10px 14px;border-radius:999px;border:1px solid var(--ln);background:transparent;color:var(--tx);font:inherit;font-size:15px;cursor:pointer}
+.ch.on{background:var(--ac);color:var(--ak);border-color:var(--ac);font-weight:600}
+.sq{flex:1;min-height:48px;border-radius:12px;font-size:18px;padding:0}
+.num{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-weight:700;color:var(--nm)}
+.sp{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.nets{display:flex;gap:6px}
+.nt{flex:1;min-width:0;background:var(--in);border-radius:12px;padding:8px 2px;text-align:center}
+.nt .num{font-size:26px;display:block;line-height:1.2}
+.nt span{font-size:12px;color:var(--mu);display:block}
+.rw{display:flex;justify-content:space-between;width:100%;background:none;border:0;color:var(--tx);font:inherit;padding:8px 0;text-align:left;cursor:pointer;border-top:1px solid var(--ln)}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.g4 .f{padding:0 6px;text-align:center}
+.g4 label{font-size:11px;color:var(--mu);display:block;text-align:center;margin-bottom:3px}
+.st{display:flex;gap:24px;justify-content:center}
+.sc{display:flex;flex-direction:column;align-items:center;gap:4px}
+.ar{width:100%;min-width:104px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--tx);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ar:active{background:rgba(242,180,65,.3)}
+.bx{width:100%;min-width:104px;height:52px;border:2px solid var(--ln);border-radius:14px;background:var(--in);display:flex;align-items:center;justify-content:center;gap:6px}
+.bx .num{font-size:28px}
+.er{color:var(--er);font-size:14px}
+.kp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kp .c b{display:block;font-size:26px}
+.ln{display:flex;justify-content:space-between;padding:4px 0}
+.br{display:flex;align-items:center;gap:8px;padding:4px 0}.br i{flex:1;height:10px;background:var(--in);border-radius:6px;display:block}.br i b{display:block;height:10px;border-radius:6px;background:var(--ac)}.br>span:first-child{width:92px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.br .m{width:84px;text-align:right;font-size:13px}
+.link{width:100%;text-align:left;border:0;color:inherit;font:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;background:var(--cd);border-radius:16px;padding:14px 16px}
+.link .l{margin-bottom:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const MAIN=['Karp','Amur','Karaś','Jesiotr','Leszcz','Lin'],OTH=['Wzdręga','Płoć','Krąp','Okoń','Szczupak','Sandacz','Boleń','Sum','Węgorz','Pstrąg'],MET=['Spławik','Grunt','Feeder','Spinning','Mucha'],WAT=['Jezioro','Rzeka','Zalew','Staw'];
+let S={user:'',uid:'',hist:[],lakes:[],recent:[],last:'',lastNet:1,cur:null,done:null,view:'start'},D={kind:'Rekreacyjny',method:'Spławik',spot:'',comment:'',comp:'',no:''},F=null,L=null,SH=null,EN=false,DEL=false,ED=false,WX='',MSG='';
+try{Object.assign(S,JSON.parse(localStorage.getItem('wedkarz1')||'{}'))}catch(e){}
+let ST={tab:1,r:'year'},FH=false,HD=false,RN=false,NM='';
+const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const dur=ms=>{const s=Math.floor(ms/1000);return pad(Math.floor(s/3600))+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
+const kg=g=>g?(g/1000).toFixed(2).replace('.',',')+' kg':'0 g';
+const sum=a=>a.reduce((x,f)=>x+f.g,0);
+const save=()=>{try{const{user,uid,hist,lakes,recent,last,lastNet,cur,done,view,nw}=S;localStorage.setItem('wedkarz1',JSON.stringify({user,uid,hist,lakes,recent,last,lastNet,cur,done,view,nw}))}catch(e){}};
+const ch=(t,on,js,cls)=>`<button type="button" class="ch${on?' on':''} ${cls||''}" onclick="${js}">${esc(t)}</button>`;
+const ic=(p)=>`<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="${p}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const bk=(to,t)=>`<button type="button" class="g" style="width:auto;align-self:flex-start;min-height:40px;padding:0 14px;font-size:15px" onclick="go('${to}')">‹ ${t}</button>`;
+function go(v){S.view=v;SH=null;EN=false;MSG='';RN=false;NM='';render(1)}
+const pl=(n,a,b,c)=>n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c;
+function render(top){
+  $('#app').innerHTML=SH==='fish'?fishSheet():SH==='lake'?lakeSheet():S.view==='active'?active():S.view==='summary'?summary():S.view==='stats'?stats():S.view==='hist'?histView():S.view==='setup'?setup():start();
+  save();if(top)window.scrollTo(0,0);
+}
+/* ---------- Nowy połów ---------- */
+function setup(){
+  if(D.lake===undefined||(!ED&&!S.lakes.some(l=>l.name===D.lake)))D.lake=(S.lakes.some(l=>l.name===S.last)?S.last:(S.lakes[0]||{}).name)||'';
+  const sel=S.lakes.length?`<select class="f" aria-label="Łowisko" onchange="D.lake=this.value">${S.lakes.map(l=>`<option${l.name===D.lake?' selected':''}>${esc(l.name)}</option>`).join('')}</select>`:`<div class="m" style="flex:1">Brak łowisk. Dodaj pierwsze przyciskiem z plusem.</div>`;
+  return `${ED?'':bk('start','Start')}<div class="m">${ED?'Zmiana danych połowu':'Nowy połów'}</div><h1>${ED?'Edytuj połów':'Gdzie łowimy?'}</h1>
+<div class="c"><label class="l">Łowisko</label><div class="sp">${sel}<button type="button" class="g" aria-label="Dodaj nowe łowisko" style="width:48px;flex:none;color:var(--nm)" onclick="L={name:'',region:'',water:'Jezioro',note:''};SH='lake';render(1)">${ic('M12 5v14M5 12h14')}</button></div></div>
+<div class="c"><span class="l">Rodzaj połowu</span><div class="row">${ch('Rekreacyjny',D.kind==='Rekreacyjny',"D.kind='Rekreacyjny';render()")}${ch('Zawody',D.kind==='Zawody',"D.kind='Zawody';render()")}</div></div>
+${D.kind==='Zawody'?`<div class="sp" style="align-items:stretch"><div class="c" style="flex:2"><label class="l" for="z1">Nazwa zawodów</label><input class="f" id="z1" value="${esc(D.comp)}" oninput="D.comp=this.value"></div><div class="c" style="flex:1"><label class="l" for="z2">Nr stan.</label><input class="f" id="z2" inputmode="numeric" value="${esc(D.no)}" oninput="D.no=this.value"></div></div>`:''}
+<div class="c"><label class="l" for="sp">Opis stanowiska</label><input class="f" id="sp" value="${esc(D.spot)}" oninput="D.spot=this.value" placeholder="np. zachodni brzeg, przy trzcinach"></div>
+<div class="c"><span class="l">Metoda połowu</span><div class="row">${MET.map(m=>ch(m,D.method===m,`D.method='${m}';render()`)).join('')}</div></div>
+<div class="c"><label class="l" for="cm">Komentarz</label><input class="f" id="cm" value="${esc(D.comment)}" oninput="D.comment=this.value" placeholder="np. zanęta, głębokość"></div>
+${D.err?`<div class="er">${D.err}</div>`:''}
+<button type="button" class="b" onclick="startFish()">${ED?'Zapisz zmiany':'Start połowu'}</button>
+${ED?`<button type="button" class="g" onclick="ED=false;render(1)">Anuluj</button>`:''}`;
+}
+function startFish(){
+  if(!D.lake){D.err='Dodaj i wybierz łowisko.';return render()}
+  D.err='';const f={lake:D.lake,kind:D.kind,spot:D.spot,method:D.method,comment:D.comment,comp:D.comp,no:D.no};
+  if(ED){Object.assign(S.cur,f);ED=false}else{S.cur=Object.assign(f,{start:Date.now(),fish:[],wx:{}});S.done=null;S.last=D.lake;S.view='active';EN=false;getWx();return}
+  render(1);
+}
+function saveLake(){
+  if(!L.name.trim()){L.err='Podaj nazwę łowiska.';return render()}
+  S.lakes.push({name:L.name.trim(),region:L.region,water:L.water,note:L.note});D.lake=L.name.trim();SH=null;render(1);
+}
+function lakeSheet(){
+  return `<div class="m">Z ekranu „Nowy połów”</div><h1>Dodaj łowisko</h1>
+<div class="c"><label class="l" for="n1">Nazwa łowiska</label><input class="f" id="n1" value="${esc(L.name)}" oninput="L.name=this.value"></div>
+<div class="c"><label class="l" for="n2">Miejscowość / region</label><input class="f" id="n2" value="${esc(L.region)}" oninput="L.region=this.value"></div>
+<div class="c"><span class="l">Rodzaj wody</span><div class="row">${WAT.map(w=>ch(w,L.water===w,`L.water='${w}';render()`)).join('')}</div></div>
+<div class="c"><label class="l" for="n3">Notatka (opcjonalnie)</label><input class="f" id="n3" value="${esc(L.note)}" oninput="L.note=this.value"></div>
+${L.err?`<div class="er">${L.err}</div>`:''}
+<button type="button" class="b" onclick="saveLake()">Zapisz łowisko</button><button type="button" class="g" onclick="SH=null;render(1)">Anuluj</button>`;
+}
+/* ---------- Trwa połów ---------- */
+function getWx(){
+  WX='Pobieram prognozę…';render(1);
+  if(!navigator.geolocation){WX='Brak lokalizacji – wpisz pogodę ręcznie.';return render()}
+  navigator.geolocation.getCurrentPosition(async p=>{
+    try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&current=temperature_2m,wind_speed_10m,surface_pressure,cloud_cover&wind_speed_unit=kmh');const c=(await r.json()).current;
+      if(S.cur)S.cur.wx={t:Math.round(c.temperature_2m),w:Math.round(c.wind_speed_10m),p:Math.round(c.surface_pressure),c:Math.round(c.cloud_cover)};WX='Aktualna pogoda z Open-Meteo.'}
+    catch(e){WX='Nie udało się pobrać pogody – wpisz ją ręcznie.'}
+    render()},()=>{WX='Brak zgody na lokalizację – wpisz pogodę ręcznie.';render()},{timeout:10000});
+}
+const wx=(k,v)=>{S.cur.wx[k]=v===''?'':Number(v);save()};
+function active(){
+  const c=S.cur,n=c.fish.length,w=c.wx||{};
+  const inp=(k,l)=>`<div><label for="w${k}">${l}</label><input class="f" id="w${k}" type="number" inputmode="decimal" value="${w[k]===undefined?'':w[k]}" oninput="wx('${k}',this.value)"></div>`;
+  const last=c.fish.slice(-5).reverse();
+  return `${bk('start','Start')}<div class="sp"><div><div class="m">${c.kind==='Zawody'?'Zawody'+(c.comp?': '+esc(c.comp):'')+(c.no?' · stan. '+esc(c.no):''):'Połów rekreacyjny'} · ${esc(c.method)}</div><h1>${esc(c.lake)}</h1></div><button type="button" class="g" style="width:auto;padding:0 14px" onclick="D=Object.assign({},c0());ED=true;render(1)">Zmień</button></div>
+<div class="c"><span class="l">Pogoda</span><div class="g4">${inp('t','°C')}${inp('w','wiatr km/h')}${inp('p','hPa')}${inp('c','chmury %')}</div>
+<div class="sp" style="margin-top:8px"><span class="m" style="font-size:12px">${esc(WX||'Wpisz ręcznie lub pobierz prognozę.')}</span><button type="button" class="g" style="width:auto;min-height:36px;padding:0 12px;font-size:14px" onclick="getWx()">Pobierz</button></div></div>
+<div class="c sp" style="align-items:flex-end"><div><span class="l">Teraz</span><div class="num" id="clk" style="font-size:40px;line-height:1;color:var(--tx)">${hm(new Date())}</div><div class="m" id="dt">${new Date().toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'})}</div></div><div style="text-align:right"><span class="l">Czas połowu</span><div class="num" id="tm" style="font-size:22px;color:var(--tx)">${dur(Date.now()-c.start)}</div></div></div>
+<div class="c sp"><div><span class="l">Złowione ryby</span><div class="num" style="font-size:56px;line-height:1">${n}</div></div><div style="text-align:right"><span class="l">Łączna waga</span><div class="num" style="font-size:24px">${kg(sum(c.fish))}</div></div></div>
+${c.kind==='Zawody'?`<div class="c"><span class="l">Siatki</span><div class="nets">${[1,2,3,4,5].map(i=>{const a=c.fish.filter(f=>f.net===i);return `<div class="nt"><span>Siatka ${i}</span><b class="num">${a.length}</b><span>${kg(sum(a))}</span></div>`}).join('')}</div></div>`:''}
+<div class="c"><span class="l">Ostatnie (dotknij, aby edytować)</span>${last.length?last.map(f=>`<button type="button" class="rw" onclick="editFish(${f.id})"><span>${esc(f.sp)} · ${f.nw?'bez wagi':kg(f.g)}${f.net?' · siatka '+f.net:''}</span><span class="m">${hm(new Date(f.ts))}</span></button>`).join(''):'<div class="m">Jeszcze brak ryb. Dodaj pierwszą przyciskiem poniżej.</div>'}</div>
+<button type="button" class="b" onclick="F={sp:'',net:S.lastNet||1,g:0,note:'',nw:!!S.nw};DEL=false;SH='fish';render(1)">Dodaj rybę</button>
+${EN?`<div class="c"><div style="margin-bottom:10px">Zakończyć połów i zobaczyć podsumowanie?</div><div class="sp"><button type="button" class="b" onclick="endFish()">Tak, zakończ</button><button type="button" class="g" onclick="EN=false;render()">Wróć</button></div></div>`:`<button type="button" class="g" onclick="EN=true;render()">Zakończ połów</button>`}`;
+}
+const c0=()=>({kind:S.cur.kind,method:S.cur.method,spot:S.cur.spot,comment:S.cur.comment,comp:S.cur.comp,no:S.cur.no,lake:S.cur.lake});
+setInterval(()=>{if(S.view==='active'&&S.cur&&!SH){const a=$('#clk'),t=$('#tm');if(a)a.textContent=hm(new Date());if(t)t.textContent=dur(Date.now()-S.cur.start)}},1000);
+function endFish(){const d=Object.assign({},S.cur,{end:Date.now(),id:Date.now(),user:S.user});S.hist.unshift(d);S.done=d;S.cur=null;FH=false;HD=false;S.view='summary';EN=false;MSG='';render(1)}
+/* ---------- Dodaj rybę ---------- */
+function editFish(id){const f=S.cur.fish.find(x=>x.id===id);if(!f)return;F=Object.assign({},f);DEL=false;SH='fish';render(1)}
+const W=d=>{F.g=Math.max(0,Math.min(99950,F.g+d));F.err='';render()};
+function fishSheet(){
+  const rec=S.recent.filter(x=>OTH.includes(x)),rest=OTH.filter(x=>!rec.includes(x)),z=S.cur.kind==='Zawody';
+  const col=(v,u,a,b)=>`<div class="sc"><button type="button" class="ar" aria-label="Więcej: ${u}" onclick="W(${a})">${ic('M6 15l6-6 6 6')}</button><div class="bx"><span class="num">${v}</span><span class="m">${u}</span></div><button type="button" class="ar" aria-label="Mniej: ${u}" onclick="W(${b})">${ic('M6 9l6 6 6-6')}</button></div>`;
+  return `<div class="m">${F.id?'Edycja ryby':'Ryba nr '+(S.cur.fish.length+1)}${z?' · zawody':''}</div><h1>${F.id?'Edytuj rybę':'Dodaj rybę'}</h1>
+<div class="c"><span class="l">Gatunek</span><div class="row">${MAIN.map(s=>ch(s,F.sp===s,`F.sp='${s}';F.err='';render()`)).join('')}</div>
+<select class="f" aria-label="Inne gatunki" style="margin-top:12px;${OTH.includes(F.sp)?'border-color:var(--ac)':''}" onchange="F.sp=this.value;F.err='';render()"><option value=""${OTH.includes(F.sp)?'':' disabled'}>Inne gatunki…</option>${rec.length?`<optgroup label="Ostatnio wybrane">${rec.map(s=>`<option${F.sp===s?' selected':''}>${s}</option>`).join('')}</optgroup>`:''}<optgroup label="Pozostałe">${rest.map(s=>`<option${F.sp===s?' selected':''}>${s}</option>`).join('')}</optgroup></select></div>
+${z?`<div class="c"><span class="l">Siatka</span><div class="row" style="flex-wrap:nowrap">${[1,2,3,4,5].map(i=>ch(i,F.net===i,`F.net=${i};render()`,'sq')).join('')}</div></div>`:''}
+<div class="c"><div class="sp" style="margin-bottom:${F.nw?0:10}px"><span class="l" style="margin:0">Waga ryby${F.nw?'':' · krok co 50 g'}</span><button type="button" role="switch" aria-checked="${!F.nw}" aria-label="Ważenie ryby" class="ch${F.nw?'':' on'}" style="padding:3px 10px;font-size:12px" onclick="F.nw=!F.nw;F.err='';render()">${F.nw?'Wyłączona':'Włączona'}</button></div>${F.nw?'':`<div class="st">${col(Math.floor(F.g/1000),'kg',1000,-1000)}${col(F.g%1000,'g',50,-50)}</div>`}</div>
+<div class="c"><label class="l" for="nt">Krótka notatka</label><input class="f" id="nt" value="${esc(F.note)}" oninput="F.note=this.value" placeholder="np. na czerwonego robaka"></div>
+${F.err?`<div class="er">${F.err}</div>`:''}
+<button type="button" class="b" onclick="saveFish()">Zapisz rybę</button><button type="button" class="g" onclick="SH=null;render(1)">Anuluj</button>
+${F.id?(DEL?`<button type="button" class="g" style="color:var(--er)" onclick="delFish()">Na pewno usunąć?</button>`:`<button type="button" class="g" style="color:var(--er)" onclick="DEL=true;render()">Usuń rybę</button>`):''}`;
+}
+function saveFish(){
+  if(!F.sp){F.err='Wybierz gatunek.';return render()}
+  if(!F.nw&&F.g<=0){F.err='Ustaw wagę ryby lub wyłącz ważenie.';return render()}
+  const o={id:F.id||Date.now(),sp:F.sp,g:F.nw?0:F.g,nw:!!F.nw,note:F.note,ts:F.ts||Date.now()};S.nw=!!F.nw;if(S.cur.kind==='Zawody'){o.net=F.net;S.lastNet=F.net}
+  if(F.id)S.cur.fish=S.cur.fish.map(x=>x.id===F.id?o:x);else S.cur.fish.push(o);
+  if(OTH.includes(F.sp))S.recent=[F.sp,...S.recent.filter(x=>x!==F.sp)].slice(0,3);
+  SH=null;render(1);
+}
+function delFish(){S.cur.fish=S.cur.fish.filter(x=>x.id!==F.id);SH=null;render(1)}
+/* ---------- Podsumowanie ---------- */
+function groups(a,key){const m={};a.forEach(f=>{const k=key(f);(m[k]=m[k]||[]).push(f)});return m}
+function report(d){
+  const n=d.fish.length,tot=sum(d.fish),ms=d.end-d.start,w=d.wx||{};
+  const bh=Object.entries(groups(d.fish,f=>new Date(f.ts).getHours())).sort((a,b)=>b[1].length-a[1].length||sum(b[1])-sum(a[1]))[0];
+  const big=d.fish.filter(f=>f.g>0).sort((a,b)=>b.g-a.g)[0];
+  const wl=[w.t!==undefined&&w.t!==''?w.t+'°C':'',w.w!==undefined&&w.w!==''?'wiatr '+w.w+' km/h':'',w.p!==undefined&&w.p!==''?w.p+' hPa':'',w.c!==undefined&&w.c!==''?'chmury '+w.c+'%':''].filter(Boolean).join(', ');
+  const sp=Object.entries(groups(d.fish,f=>f.sp)).sort((a,b)=>b[1].length-a[1].length);
+  const nets=d.kind==='Zawody'?[1,2,3,4,5].map(i=>{const a=d.fish.filter(f=>f.net===i);return [i,a.length,sum(a)]}):[];
+  return {n,tot,dur:Math.floor(ms/3600000)+' h '+pad(Math.floor(ms/60000)%60)+' min',best:bh?pad(bh[0])+':00–'+pad(+bh[0]+1)+':00':'–',big,wl,sp,nets,d};
+}
+function text(d){
+  const r=report(d),L=['Podsumowanie połowu','Data: '+new Date(d.start).toLocaleDateString('pl-PL'),'Łowisko: '+d.lake,'Rodzaj: '+d.kind+(d.kind==='Zawody'?(d.comp?' – '+d.comp:'')+(d.no?', stanowisko '+d.no:''):''),'Metoda: '+d.method];
+  if(d.spot)L.push('Stanowisko: '+d.spot);
+  L.push('Czas: '+hm(new Date(d.start))+'–'+hm(new Date(d.end))+' ('+r.dur+')');
+  if(r.wl)L.push('Pogoda: '+r.wl);
+  L.push('Ryby: '+r.n+' szt., łącznie '+kg(r.tot));
+  if(r.big)L.push('Największa ryba: '+r.big.sp+', '+kg(r.big.g));
+  if(r.sp.length){L.push('','Gatunki:');r.sp.forEach(([s,a])=>L.push('- '+s+': '+a.length+' szt., '+kg(sum(a))))}
+  if(r.nets.length){L.push('','Siatki:');r.nets.forEach(([i,c,g])=>L.push('- Siatka '+i+': '+c+' szt., '+kg(g)))}
+  if(d.comment)L.push('','Komentarz: '+d.comment);
+  const nt=d.fish.filter(f=>f.note);if(nt.length){L.push('','Notatki:');nt.forEach(f=>L.push('- '+hm(new Date(f.ts))+' '+f.sp+': '+f.note))}
+  return L.join('\n');
+}
+function summary(){
+  const d=S.done,r=report(d),t=text(d);
+  return `<h1>Podsumowanie połowu</h1>
+<div class="c"><div class="ln"><span class="m">Łowisko</span><span>${esc(d.lake)}</span></div><div class="ln"><span class="m">Data</span><span>${new Date(d.start).toLocaleDateString('pl-PL')}</span></div><div class="ln"><span class="m">Metoda</span><span>${esc(d.method)}</span></div><div class="ln"><span class="m">Rodzaj</span><span>${d.kind==='Zawody'?'Zawody'+(d.comp?': '+esc(d.comp):'')+(d.no?' · stan. '+esc(d.no):''):'Rekreacyjny'}</span></div>${d.spot?`<div class="ln"><span class="m">Stanowisko</span><span style="text-align:right">${esc(d.spot)}</span></div>`:''}</div>
+<div class="kp"><div class="c"><span class="l">Ryby</span><b class="num">${r.n}</b></div><div class="c"><span class="l">Waga</span><b class="num">${kg(r.tot)}</b></div><div class="c"><span class="l">Czas trwania</span><b class="num" style="font-size:20px">${r.dur}</b></div><div class="c"><span class="l">Czas połowu</span><b class="num" style="font-size:20px">${hm(new Date(d.start))}–${hm(new Date(d.end))}</b></div></div>
+${r.big?`<div class="c"><span class="l">Największa ryba</span>${esc(r.big.sp)} · ${kg(r.big.g)}</div>`:''}
+<div class="c"><span class="l">Gatunki</span>${r.sp.length?r.sp.map(([s,a])=>`<div class="ln"><span>${esc(s)}</span><span class="m">${a.length} szt. · ${kg(sum(a))}</span></div>`).join(''):'<div class="m">Brak złowionych ryb.</div>'}</div>
+${r.nets.length?`<div class="c"><span class="l">Siatki</span>${r.nets.map(([i,c,g])=>`<div class="ln"><span>Siatka ${i}</span><span class="m">${c} szt. · ${kg(g)}</span></div>`).join('')}</div>`:''}
+${r.wl?`<div class="c"><span class="l">Warunki</span><div class="m">${esc(r.wl)}</div></div>`:''}
+<a class="b" href="mailto:?subject=${encodeURIComponent('Podsumowanie połowu – '+d.lake)}&body=${encodeURIComponent(t)}">Wyślij mailem</a>
+<div class="sp"><button type="button" class="g" onclick="cp()">Kopiuj</button><button type="button" class="g" onclick="dl()">Zapisz plik</button></div>
+${MSG?`<div class="m" style="text-align:center">${MSG}</div>`:''}
+${FH?`<button type="button" class="g" style="color:var(--er)" onclick="delHist()">${HD?'Na pewno usunąć połów?':'Usuń połów z historii'}</button><button type="button" class="b" onclick="FH=false;HD=false;go('hist')">Wróć do historii</button>`:`<button type="button" class="b" onclick="S.done=null;go('start')">Gotowe</button>`}`;
+}
+function flash(m){MSG=m;render();setTimeout(()=>{MSG='';if(S.view==='summary')render()},2500)}
+function cp(){
+  const t=text(S.done);
+  const fb=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();flash(ok?'Skopiowano podsumowanie.':'Nie udało się skopiować.')};
+  try{navigator.clipboard.writeText(t).then(()=>flash('Skopiowano podsumowanie.'),fb)}catch(e){fb()}
+}
+function dl(){
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text(S.done)],{type:'text/plain;charset=utf-8'}));a.download='polow-'+new Date(S.done.start).toISOString().slice(0,10)+'.txt';document.body.appendChild(a);a.click();a.remove();flash('Plik zapisany (sprawdź pobrane).')}catch(e){flash('Zapis pliku nie działa tutaj – użyj kopiowania.')}
+}
+/* ---------- Start, historia, statystyki, kopia ---------- */
+const newId=()=>{try{return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return String(Math.random()).slice(2)+Date.now()}};
+function hello(){
+  const f=!S.user;
+  return `${f?'<div style="height:6vh"></div><div style="font-size:48px;line-height:1" aria-hidden="true">🎣</div>':bk('start','Start')}<h1>${f?'Witaj w liczniku ryb':'Zmień nazwę'}</h1>
+<div class="m">Podaj nazwę użytkownika. Będzie podpisem Twoich połowów, a w przyszłości pozwoli porównywać wyniki ze znajomymi.</div>
+<div class="c"><label class="l" for="u">Nazwa użytkownika</label><input class="f" id="u" maxlength="24" autocomplete="off" value="${esc(NM||S.user)}" oninput="NM=this.value"></div>
+<div class="m" style="font-size:13px">To tylko podpis, bez hasła. Zapisze się w tym telefonie i zawsze możesz ją zmienić.</div>
+${D.herr?`<div class="er">${D.herr}</div>`:''}
+<button type="button" class="b" onclick="saveUser()">${f?'Zaczynamy':'Zapisz'}</button>`;
+}
+function saveUser(){
+  const n=(NM||S.user).trim();
+  if(n.length<2){D.herr='Nazwa musi mieć co najmniej 2 znaki.';return render()}
+  S.user=n;if(!S.uid)S.uid=newId();D.herr='';RN=false;NM='';render(1);
+}
+const fileRow=`<div class="sp"><button type="button" class="g" style="flex:1;min-height:44px;font-size:14px" onclick="exp()">Eksportuj kopię</button><button type="button" class="g" style="flex:1;min-height:44px;font-size:14px" onclick="document.getElementById('imp').click()">Importuj kopię</button></div><input type="file" id="imp" accept=".json,application/json" hidden onchange="imp(this)">`;
+const msgBox=()=>MSG?`<div class="m" style="text-align:center">${MSG}</div>`:'';
+function start(){
+  if(!S.user||RN)return hello();
+  const c=S.cur,h=S.hist[0],w=S.hist.length;
+  return `<div class="sp"><div><div class="m">Witaj,</div><h1>${esc(S.user)}</h1></div><button type="button" class="g" style="width:auto;min-height:36px;padding:0 12px;font-size:14px" onclick="RN=true;NM='';render(1)">Zmień</button></div>
+${c?`<div class="c" style="border:1px solid var(--ac)"><span class="l">Trwa połów</span><div style="font-size:17px;font-weight:600">${esc(c.lake)}</div><div class="m" style="margin-bottom:12px">${dur(Date.now()-c.start)} · ${c.fish.length} ${pl(c.fish.length,'ryba','ryby','ryb')} · ${kg(sum(c.fish))}</div><button type="button" class="b" onclick="go('active')">Kontynuuj połów</button></div>`:''}
+<div class="sp"><button type="button" class="g" style="flex:1;min-height:92px;font-size:18px;font-weight:700;border-color:var(--ac);color:var(--ac)" onclick="newFish()">Nowy połów</button><button type="button" class="g" style="flex:1;min-height:92px;font-size:18px;font-weight:700" onclick="go('stats')">Statystyki</button></div>
+${msgBox()}
+<button type="button" class="link" onclick="go('hist')"><div><span class="l">Historia połowów</span><div style="font-size:17px">${w?w+' '+pl(w,'połów','połowy','połowów'):'Brak zapisanych połowów'}</div></div>${ic('M9 6l6 6-6 6')}</button>
+${h?`<div class="c"><span class="l">Ostatni połów</span><div class="sp"><span>${esc(h.lake)} · ${new Date(h.start).toLocaleDateString('pl-PL',{day:'numeric',month:'long'})}</span><span class="m">${h.fish.length} ryb · ${kg(sum(h.fish))}</span></div></div>`:''}
+${fileRow}`;
+}
+function newFish(){if(S.cur){MSG='Najpierw zakończ trwający połów.';return render()}D.err='';ED=false;go('setup')}
+function histView(){
+  const a=S.hist.slice().sort((x,y)=>y.start-x.start);
+  return `${bk('start','Start')}<h1>Historia połowów</h1><div class="m">Dotknij połowu, aby zobaczyć podsumowanie lub go usunąć.</div>
+${a.length?a.map(d=>`<button type="button" class="link" onclick="openHist(${d.id})"><div><div style="font-weight:600">${esc(d.lake)}${d.kind==='Zawody'?' · zawody':''}</div><div class="m" style="font-size:13px">${new Date(d.start).toLocaleDateString('pl-PL',{day:'numeric',month:'long',year:'numeric'})} · ${esc(d.method)}</div></div><div style="text-align:right"><div class="num">${d.fish.length} ryb</div><div class="m" style="font-size:13px">${kg(sum(d.fish))}</div></div></button>`).join(''):'<div class="c m">Brak zapisanych połowów.</div>'}
+<div class="c"><span class="l">Kopia zapasowa</span><div class="m" style="margin-bottom:10px">Dane są tylko w tym telefonie. Zapisz kopię do pliku, żeby nie zginęły przy zmianie telefonu.</div>${fileRow}</div>${msgBox()}`;
+}
+function openHist(id){const d=S.hist.find(x=>x.id===id);if(!d)return;S.done=d;FH=true;HD=false;go('summary')}
+function delHist(){if(!HD){HD=true;return render()}S.hist=S.hist.filter(x=>x.id!==S.done.id);S.done=null;FH=false;HD=false;go('hist')}
+function exp(){
+  try{const o={v:1,user:S.user,uid:S.uid,lakes:S.lakes,recent:S.recent,hist:S.hist},a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='wedkarz-kopia-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();MSG='Kopia zapisana (sprawdź pobrane pliki).'}
+  catch(e){MSG='Zapis pliku nie działa w tym oknie.'}
+  render();
+}
+function imp(el){
+  const f=el.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{
+    const o=JSON.parse(r.result);if(!o||o.v!==1||!Array.isArray(o.hist))throw 0;
+    const ids=new Set(S.hist.map(d=>d.id));let n=0;o.hist.forEach(d=>{if(!ids.has(d.id)){S.hist.push(d);n++}});
+    (o.lakes||[]).forEach(l=>{if(!S.lakes.some(x=>x.name===l.name))S.lakes.push(l)});
+    S.recent=[...new Set([...(S.recent||[]),...(o.recent||[])])].slice(0,3);
+    if(o.user){S.user=o.user;S.uid=o.uid||S.uid||newId()}
+    MSG='Wczytano kopię: '+n+' '+pl(n,'nowy połów','nowe połowy','nowych połowów')+'.';
+  }catch(e){MSG='To nie jest poprawny plik kopii.'}render()};
+  r.readAsText(f);
+}
+function inRange(d){
+  const n=new Date(),s=new Date(d.start);if(ST.r==='all')return true;
+  if(ST.r==='year')return s.getFullYear()===n.getFullYear();
+  if(ST.r==='month')return s.getFullYear()===n.getFullYear()&&s.getMonth()===n.getMonth();
+  const y=n.getMonth()>=2?n.getFullYear():n.getFullYear()-1;return s>=new Date(y,2,1);
+}
+const bars=(rows,col)=>rows.map(r=>{const mx=Math.max(1,...rows.map(x=>x[1]));return `<div class="br"><span>${esc(r[0])}</span><i><b style="width:${Math.round(100*r[1]/mx)}%${col?';background:'+col:''}"></b></i><span class="m">${esc(r[2])}</span></div>`}).join('')||'<div class="m">Brak danych.</div>';
+function stats(){
+  const a=S.hist.filter(inRange),fish=a.flatMap(d=>d.fish.map(f=>Object.assign({lake:d.lake},f)));
+  const rg=[['month','Miesiąc'],['year','Rok'],['all','Wszystko']];
+  const head=`${bk('start','Start')}<h1>Statystyki</h1><div class="row">${ch('Przegląd',ST.tab===1,"ST.tab=1;render()")}${ch('Rekordy i pogoda',ST.tab===2,"ST.tab=2;render()")}</div><div class="row">${rg.map(([k,t])=>ch(t,ST.r===k,`ST.r='${k}';render()`)).join('')}</div>`;
+  if(!a.length)return head+'<div class="c m">Brak połowów w wybranym okresie.</div>';
+  return head+(ST.tab===1?over(a,fish):recs(a,fish));
+}
+function over(a,fish){
+  const sp=Object.entries(groups(fish,f=>f.sp)).map(([k,v])=>[k,v.length,v.length+' szt.']).sort((x,y)=>y[1]-x[1]);
+  const top=sp.slice(0,4),rest=sp.slice(4).reduce((t,r)=>t+r[1],0);if(rest)top.push(['Inne',rest,rest+' szt.']);
+  const lk=Object.entries(groups(a,d=>d.lake)).map(([k,v])=>[k,v.length,v.length+' · '+kg(sum(v.flatMap(d=>d.fish)))]).sort((x,y)=>y[1]-x[1]).slice(0,4);
+  const mt=Object.entries(groups(a,d=>d.method)).map(([k,v])=>[k,v.length,v.length+' '+pl(v.length,'połów','połowy','połowów')]).sort((x,y)=>y[1]-x[1]);
+  const tile=(l,v)=>`<div class="c" style="flex:1;padding:12px 8px;text-align:center"><span class="l" style="margin-bottom:2px">${l}</span><b class="num" style="font-size:22px">${v}</b></div>`;
+  return `<div class="sp">${tile('Połowy',a.length)}${tile('Ryby',fish.length)}${tile('Waga',kg(sum(fish)))}</div><div class="c"><span class="l">Gatunki</span>${bars(top)}</div><div class="c"><span class="l">Łowiska</span>${bars(lk)}</div><div class="c"><span class="l">Metody</span>${bars(mt,'#6fc3df')}</div>`;
+}
+function cols(v,labs,col,lab){
+  const W=318,H=130,mx=Math.max(...v,1),n=v.length,bw=48,gp=(W-n*bw)/(n+1);let g='';
+  v.forEach((x,i)=>{const X=gp+i*(bw+gp),h=(H-40)*x/mx,Y=H-22-h;g+=`<rect x="${X.toFixed(1)}" y="${Y.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="6" fill="${col}"/><text x="${(X+bw/2).toFixed(1)}" y="${(Y-5).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#eef5f3">${x}</text><text x="${(X+bw/2).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" fill="#9db8b4">${labs[i]}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${lab}" style="display:block">${g}</svg>`;
+}
+function pw(a,key,edges,labs,col,title,unit){
+  const s=Array(labs.length).fill(0),c=Array(labs.length).fill(0);
+  a.forEach(d=>{const v=d.wx&&d.wx[key];if(v===undefined||v===null||v===''||isNaN(v))return;let i=edges.findIndex(e=>v<e);if(i<0)i=edges.length;s[i]+=d.fish.length;c[i]++});
+  const avg=s.map((x,i)=>c[i]?Math.round(10*x/c[i])/10:0),used=c.filter(x=>x>0).length,bi=avg.indexOf(Math.max(...avg));
+  return `<div class="c"><span class="l">${title} · ryby na połów</span>${used?cols(avg,labs,col,title):''}<div class="m" style="margin-top:4px;font-size:13px">${used>=2?'Najlepiej brało przy: '+labs[bi]+' '+unit+'.':'Za mało danych z pogodą. Wpisuj ją podczas połowów.'}</div></div>`;
+}
+function recs(a,fish){
+  const best=Object.values(groups(fish.filter(f=>f.g>0),f=>f.sp)).map(v=>v.sort((x,y)=>y.g-x.g)[0]).sort((x,y)=>y.g-x.g).slice(0,3);
+  const rows=best.map(f=>`<div class="ln" style="border-top:1px solid var(--ln);padding:6px 0"><div><div>${esc(f.sp)}</div><div class="m" style="font-size:13px">${esc(f.lake)} · ${new Date(f.ts).toLocaleDateString('pl-PL',{day:'numeric',month:'long'})}</div></div><b class="num">${kg(f.g)}</b></div>`).join('')||'<div class="m">Brak ryb z zapisaną wagą.</div>';
+  return `<div class="c"><span class="l">Rekordy</span>${rows}</div>`+pw(a,'p',[1005,1015,1025],['&lt;1005','1005–1015','1015–1025','&gt;1025'],'#6fc3df','Ciśnienie a połów','hPa')+pw(a,'t',[5,12,18],['&lt;5°','5–12°','12–18°','&gt;18°'],'#f2b441','Temperatura a połów','°C');
+}
+if(S.view==='active'&&!S.cur||S.view==='summary'&&!S.done||S.view==='setup')S.view='start';
+render(1);
+</script>
+</body>
+</html>
