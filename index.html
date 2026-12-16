@@ -5,6 +5,14 @@
 <title>Licznik ryb</title>
 <meta name="claude:search" content="Aplikacja wędkarska w formie dziennika połowów. Zlicza złowione ryby z gatunkiem i wagą, pokazuje zegar, czas połowu i pogodę, obsługuje tryb zawodów z pięcioma siatkami oraz tworzy podsumowanie do wysłania mailem. Podobna do fishing log lub licznika ryb.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f2a2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Licznik ryb">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <style>
 :root{--bg:#0f2a2e;--cd:#17393e;--in:#0f2a2e;--tx:#eef5f3;--mu:#9db8b4;--ln:#3b6469;--ac:#f2b441;--ak:#1b1405;--nm:#f2b441;--er:#ff8a80;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -51,17 +59,17 @@ h1{margin:0;font-size:26px}
 <body>
 <div id="app"></div>
 <script>
-const MAIN=['Karp','Amur','Karaś','Jesiotr','Leszcz','Lin'],OTH=['Wzdręga','Płoć','Krąp','Okoń','Szczupak','Sandacz','Boleń','Sum','Węgorz','Pstrąg'],MET=['Spławik','Grunt','Feeder','Spinning','Mucha'],WAT=['Jezioro','Rzeka','Zalew','Staw'];
+const MAIN=['Karp','Amur','Karaś','Jesiotr','Leszcz','Lin'],OTH=['Wzdręga','Płoć','Krąp','Okoń','Szczupak','Sandacz','Boleń','Sum','Węgorz','Pstrąg'],MET=['Spławik','Grunt','Feeder','Method feeder','Spinning','Mucha'],WAT=['Jezioro','Rzeka','Zalew','Staw'];
 let S={user:'',uid:'',hist:[],lakes:[],recent:[],last:'',lastNet:1,cur:null,done:null,view:'start'},D={kind:'Rekreacyjny',method:'Spławik',spot:'',comment:'',comp:'',no:''},F=null,L=null,SH=null,EN=false,DEL=false,ED=false,WX='',MSG='';
 try{Object.assign(S,JSON.parse(localStorage.getItem('wedkarz1')||'{}'))}catch(e){}
-let ST={tab:1,r:'year'},FH=false,HD=false,RN=false,NM='';
+let ST={tab:1,r:'year'},FH=false,HD=false,RN=false,NM='',FCB=false,FCT=0,FCM='';
 const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
 const dur=ms=>{const s=Math.floor(ms/1000);return pad(Math.floor(s/3600))+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
 const kg=g=>g?(g/1000).toFixed(2).replace('.',',')+' kg':'0 g';
 const sum=a=>a.reduce((x,f)=>x+f.g,0);
-const save=()=>{try{const{user,uid,hist,lakes,recent,last,lastNet,cur,done,view,nw}=S;localStorage.setItem('wedkarz1',JSON.stringify({user,uid,hist,lakes,recent,last,lastNet,cur,done,view,nw}))}catch(e){}};
+const save=()=>{try{const{user,uid,hist,lakes,recent,last,lastNet,cur,done,view,nw,fc}=S;localStorage.setItem('wedkarz1',JSON.stringify({user,uid,hist,lakes,recent,last,lastNet,cur,done,view,nw,fc}))}catch(e){}};
 const ch=(t,on,js,cls)=>`<button type="button" class="ch${on?' on':''} ${cls||''}" onclick="${js}">${esc(t)}</button>`;
 const ic=(p)=>`<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="${p}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const bk=(to,t)=>`<button type="button" class="g" style="width:auto;align-self:flex-start;min-height:40px;padding:0 14px;font-size:15px" onclick="go('${to}')">‹ ${t}</button>`;
@@ -70,6 +78,7 @@ const pl=(n,a,b,c)=>n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c;
 function render(top){
   $('#app').innerHTML=SH==='fish'?fishSheet():SH==='lake'?lakeSheet():S.view==='active'?active():S.view==='summary'?summary():S.view==='stats'?stats():S.view==='hist'?histView():S.view==='setup'?setup():start();
   save();if(top)window.scrollTo(0,0);
+  if(S.view==='start'&&S.user&&!RN&&!SH)fcAuto();
 }
 /* ---------- Nowy połów ---------- */
 function setup(){
@@ -106,16 +115,18 @@ ${L.err?`<div class="er">${L.err}</div>`:''}
 <button type="button" class="b" onclick="saveLake()">Zapisz łowisko</button><button type="button" class="g" onclick="SH=null;render(1)">Anuluj</button>`;
 }
 /* ---------- Trwa połów ---------- */
-function getWx(){
-  WX='Pobieram prognozę…';render(1);
+function getWx(auto){
+  if(auto){if(!S.cur||S.cur.wxm||SH||S.view!=='active'||(document.activeElement&&document.activeElement.tagName==='INPUT'))return}
+  else{if(S.cur)S.cur.wxm=false;WX='Pobieram prognozę…';render(1)}
+  if(S.cur)S.cur.wxt=Date.now();
   if(!navigator.geolocation){WX='Brak lokalizacji – wpisz pogodę ręcznie.';return render()}
   navigator.geolocation.getCurrentPosition(async p=>{
-    try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&current=temperature_2m,wind_speed_10m,surface_pressure,cloud_cover&wind_speed_unit=kmh');const c=(await r.json()).current;
-      if(S.cur)S.cur.wx={t:Math.round(c.temperature_2m),w:Math.round(c.wind_speed_10m),p:Math.round(c.surface_pressure),c:Math.round(c.cloud_cover)};WX='Aktualna pogoda z Open-Meteo.'}
+    try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&current=temperature_2m,wind_speed_10m,pressure_msl,cloud_cover&wind_speed_unit=kmh');const c=(await r.json()).current;
+      if(S.cur)S.cur.wx={t:Math.round(c.temperature_2m),w:Math.round(c.wind_speed_10m),p:Math.round(c.pressure_msl),c:Math.round(c.cloud_cover)};WX='Pogoda z Open-Meteo, '+hm(new Date())+' · odświeża się co 10 min.'}
     catch(e){WX='Nie udało się pobrać pogody – wpisz ją ręcznie.'}
     render()},()=>{WX='Brak zgody na lokalizację – wpisz pogodę ręcznie.';render()},{timeout:10000});
 }
-const wx=(k,v)=>{S.cur.wx[k]=v===''?'':Number(v);save()};
+const wx=(k,v)=>{S.cur.wx[k]=v===''?'':Number(v);S.cur.wxm=true;save()};
 function active(){
   const c=S.cur,n=c.fish.length,w=c.wx||{};
   const inp=(k,l)=>`<div><label for="w${k}">${l}</label><input class="f" id="w${k}" type="number" inputmode="decimal" value="${w[k]===undefined?'':w[k]}" oninput="wx('${k}',this.value)"></div>`;
@@ -132,6 +143,8 @@ ${EN?`<div class="c"><div style="margin-bottom:10px">Zakończyć połów i zobac
 }
 const c0=()=>({kind:S.cur.kind,method:S.cur.method,spot:S.cur.spot,comment:S.cur.comment,comp:S.cur.comp,no:S.cur.no,lake:S.cur.lake});
 setInterval(()=>{if(S.view==='active'&&S.cur&&!SH){const a=$('#clk'),t=$('#tm');if(a)a.textContent=hm(new Date());if(t)t.textContent=dur(Date.now()-S.cur.start)}},1000);
+function wxTick(){if(S.cur&&S.view==='active'&&!SH&&Date.now()-(S.cur.wxt||S.cur.start)>=600000)getWx(true)}
+setInterval(wxTick,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wxTick()});
 function endFish(){const d=Object.assign({},S.cur,{end:Date.now(),id:Date.now(),user:S.user});S.hist.unshift(d);S.done=d;S.cur=null;FH=false;HD=false;S.view='summary';EN=false;MSG='';render(1)}
 /* ---------- Dodaj rybę ---------- */
 function editFish(id){const f=S.cur.fish.find(x=>x.id===id);if(!f)return;F=Object.assign({},f);DEL=false;SH='fish';render(1)}
@@ -205,6 +218,57 @@ function cp(){
 function dl(){
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text(S.done)],{type:'text/plain;charset=utf-8'}));a.download='polow-'+new Date(S.done.start).toISOString().slice(0,10)+'.txt';document.body.appendChild(a);a.click();a.remove();flash('Plik zapisany (sprawdź pobrane).')}catch(e){flash('Zapis pliku nie działa tutaj – użyj kopiowania.')}
 }
+/* ---------- Prognoza na ekranie startowym ---------- */
+const CLP='M6.5 19a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 17.7 8.6 4.7 4.7 0 0 1 17.5 19z',MOON='M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z';
+const ICO={
+ sun:'<circle cx="12" cy="12" r="4.5" fill="#f2b441"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" stroke="#f2b441" stroke-width="2" stroke-linecap="round"/>',
+ cloud:`<path d="${CLP}" fill="#9db8b4"/>`,
+ part:`<circle cx="9" cy="8" r="3.5" fill="#f2b441"/><path d="M9 1.5v2M2.5 8h2M4.5 3.5L6 5M13.5 3.5L12 5" stroke="#f2b441" stroke-width="1.8" stroke-linecap="round"/><g transform="translate(4 5) scale(.82)"><path d="${CLP}" fill="#9db8b4"/></g>`,
+ rain:`<g transform="translate(1 -2) scale(.9)"><path d="${CLP}" fill="#9db8b4"/></g><path d="M8 19.5l-1 3M12.5 19.5l-1 3M17 19.5l-1 3" stroke="#6fc3df" stroke-width="2" stroke-linecap="round"/>`,
+ snow:`<g transform="translate(1 -2) scale(.9)"><path d="${CLP}" fill="#9db8b4"/></g><circle cx="8" cy="21" r="1.3" fill="#eef5f3"/><circle cx="12.5" cy="22" r="1.3" fill="#eef5f3"/><circle cx="17" cy="21" r="1.3" fill="#eef5f3"/>`,
+ storm:`<g transform="translate(1 -2) scale(.9)"><path d="${CLP}" fill="#9db8b4"/></g><path d="M12.5 14l-3 5h3l-1 4 4.500-6h-3l1-3z" fill="#f2b441"/>`,
+ moon:`<path d="${MOON}" fill="#f2b441"/>`,
+ moonp:`<g transform="translate(-1 -3) scale(.75)"><path d="${MOON}" fill="#f2b441"/></g><g transform="translate(5 6) scale(.78)"><path d="${CLP}" fill="#9db8b4"/></g>`
+};
+const dk=c=>c==null||c===3?'cloud':c===0?'sun':c<=2?'part':c<=48?'cloud':c<=67?'rain':c<=77?'snow':c<=82?'rain':c<=86?'snow':'storm';
+const nk=c=>c===0||c===1?'moon':c===2?'moonp':dk(c);
+const WD=['Nd.','Pn.','Wt.','Śr.','Czw.','Pt.','Sob.'];
+function sm(p){let d='M'+p[0][0]+' '+p[0][1];for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;d+=` C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0]} ${c[1]}`}return d}
+function sample(){
+  const n=new Date(),r=[[61,3,2,11,1012],[2,9,3,10,1015],[2,5,0,2,1018],[3,8,0,2,1021],[3,11,6,4,1017]];
+  return r.map((v,i)=>{const x=new Date(n.getFullYear(),n.getMonth(),n.getDate()+i-1);return {date:x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate()),code:v[0],hi:v[1],lo:v[2],w:v[3],p:v[4]}});
+}
+function fcSvg(d){
+  const W=400,H=330,cw=80,all=d.flatMap(x=>[x.hi,x.lo]),mx=Math.max(...all)+1,mn=Math.min(...all)-1,Y=v=>200-100*(v-mn)/((mx-mn)||1),X=i=>cw*i+cw/2;
+  const hi=d.map((x,i)=>[X(i),+Y(x.hi).toFixed(1)]),lo=d.map((x,i)=>[X(i),+Y(x.lo).toFixed(1)]);
+  let g=`<rect x="${cw+4}" y="2" width="${cw-8}" height="${H-4}" rx="14" fill="#ffffff" opacity=".07"/><rect x="4" y="296" width="${W-8}" height="28" rx="12" fill="#6fc3df" opacity=".16"/><text x="6" y="290" font-size="10" fill="#9db8b4">Ciśnienie, hPa</text><path d="${sm(hi)}" fill="none" stroke="#f2b441" stroke-width="2.5" stroke-linecap="round"/><path d="${sm(lo)}" fill="none" stroke="#6fc3df" stroke-width="2.5" stroke-linecap="round"/>`;
+  d.forEach((x,i)=>{
+    const t=new Date(x.date+'T12:00:00'),cx=X(i),nm=i===0?'Wczoraj':i===1?'Dziś':i===2?'Jutro':WD[t.getDay()],dt=pad(t.getDate())+'.'+pad(t.getMonth()+1);
+    const pv=i>0&&x.p!=null&&d[i-1].p!=null?x.p-d[i-1].p:0,ar=i===0||x.p==null?'':pv>=2?' ↑':pv<=-2?' ↓':' →',ac=pv>=2?'#f2b441':pv<=-2?'#6fc3df':'#9db8b4';
+    g+=`<g opacity="${i===0?.6:1}"><text x="${cx}" y="22" text-anchor="middle" font-size="15" font-weight="700" fill="#eef5f3">${nm}</text><text x="${cx}" y="38" text-anchor="middle" font-size="11" fill="#9db8b4">${dt}</text><g transform="translate(${cx-15} 46) scale(1.25)">${ICO[dk(x.code)]}</g><circle cx="${hi[i][0]}" cy="${hi[i][1]}" r="4" fill="#f2b441"/><text x="${cx}" y="${hi[i][1]-10}" text-anchor="middle" font-size="16" font-weight="700" fill="#eef5f3">${x.hi}°</text><circle cx="${lo[i][0]}" cy="${lo[i][1]}" r="4" fill="#6fc3df"/><text x="${cx}" y="${lo[i][1]+22}" text-anchor="middle" font-size="16" font-weight="700" fill="#eef5f3">${x.lo}°</text><g transform="translate(${cx-15} 232) scale(1.25)">${ICO[nk(x.code)]}</g><text x="${cx}" y="280" text-anchor="middle" font-size="11" fill="#9db8b4">${x.w} km/h</text><text x="${cx}" y="315" text-anchor="middle" font-size="13" font-weight="700" fill="#eef5f3">${x.p==null?'–':x.p}<tspan fill="${ac}">${ar}</tspan></text></g>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Prognoza pogody: wczoraj, dziś i trzy kolejne dni, z temperaturą, wiatrem i ciśnieniem" style="display:block">${g}</svg>`;
+}
+function fcCard(){
+  const real=S.fc&&S.fc.d&&S.fc.d.length>=5,d=real?S.fc.d.slice(0,5):sample();
+  return `<div class="c"><div class="sp" style="margin-bottom:6px"><span class="l" style="margin:0">Prognoza pogody</span><button type="button" class="g" style="width:auto;min-height:32px;padding:0 12px;font-size:13px" onclick="fcLoad()"${FCB?' disabled':''}>Odśwież</button></div>${fcSvg(d)}<div class="m" style="font-size:12px;margin-top:6px${real?'':';color:var(--ac)'}">${real?'Stan z '+hm(new Date(S.fc.t))+' · Open-Meteo · odświeża się co 10 min':'PRZYKŁAD – prognoza nie została jeszcze pobrana'}${FCM?' · '+esc(FCM):''}</div></div>`;
+}
+function fcAuto(){if(FCB||(S.fc&&Date.now()-S.fc.t<600000)||Date.now()-FCT<600000)return;fcLoad()}
+const fcOn=()=>S.view==='start'&&S.user&&!RN&&!SH&&!document.hidden;
+setInterval(()=>{if(fcOn())fcAuto()},60000);document.addEventListener('visibilitychange',()=>{if(fcOn())fcAuto()});
+function fcLoad(){
+  FCB=true;FCT=Date.now();FCM='pobieram…';render();
+  const fail=m=>{FCB=false;FCM=m;render()};
+  if(!navigator.geolocation)return fail('brak lokalizacji w tym urządzeniu');
+  navigator.geolocation.getCurrentPosition(async p=>{
+    try{
+      const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,pressure_msl_mean&past_days=1&forecast_days=4&timezone=auto&wind_speed_unit=kmh');
+      const d=(await r.json()).daily;
+      S.fc={t:Date.now(),d:d.time.map((x,i)=>({date:x,code:d.weather_code[i],hi:Math.round(d.temperature_2m_max[i]),lo:Math.round(d.temperature_2m_min[i]),w:Math.round(d.wind_speed_10m_max[i]),p:d.pressure_msl_mean&&d.pressure_msl_mean[i]!=null?Math.round(d.pressure_msl_mean[i]):null}))};
+      FCB=false;FCM='';render();
+    }catch(e){fail('nie udało się pobrać prognozy')}
+  },()=>fail('brak zgody na lokalizację'),{timeout:10000});
+}
 /* ---------- Start, historia, statystyki, kopia ---------- */
 const newId=()=>{try{return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return String(Math.random()).slice(2)+Date.now()}};
 function hello(){
@@ -227,6 +291,7 @@ function start(){
   if(!S.user||RN)return hello();
   const c=S.cur,h=S.hist[0],w=S.hist.length;
   return `<div class="sp"><div><div class="m">Witaj,</div><h1>${esc(S.user)}</h1></div><button type="button" class="g" style="width:auto;min-height:36px;padding:0 12px;font-size:14px" onclick="RN=true;NM='';render(1)">Zmień</button></div>
+${fcCard()}
 ${c?`<div class="c" style="border:1px solid var(--ac)"><span class="l">Trwa połów</span><div style="font-size:17px;font-weight:600">${esc(c.lake)}</div><div class="m" style="margin-bottom:12px">${dur(Date.now()-c.start)} · ${c.fish.length} ${pl(c.fish.length,'ryba','ryby','ryb')} · ${kg(sum(c.fish))}</div><button type="button" class="b" onclick="go('active')">Kontynuuj połów</button></div>`:''}
 <div class="sp"><button type="button" class="g" style="flex:1;min-height:92px;font-size:18px;font-weight:700;border-color:var(--ac);color:var(--ac)" onclick="newFish()">Nowy połów</button><button type="button" class="g" style="flex:1;min-height:92px;font-size:18px;font-weight:700" onclick="go('stats')">Statystyki</button></div>
 ${msgBox()}
