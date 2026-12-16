@@ -54,6 +54,7 @@ h1{margin:0;font-size:26px}
 .br{display:flex;align-items:center;gap:8px;padding:4px 0}.br i{flex:1;height:10px;background:var(--in);border-radius:6px;display:block}.br i b{display:block;height:10px;border-radius:6px;background:var(--ac)}.br>span:first-child{width:92px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.br .m{width:84px;text-align:right;font-size:13px}
 .link{width:100%;text-align:left;border:0;color:inherit;font:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;background:var(--cd);border-radius:16px;padding:14px 16px}
 .link .l{margin-bottom:2px}
+button.br{width:100%;background:none;border:0;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
 </style>
 </head>
 <body>
@@ -62,7 +63,7 @@ h1{margin:0;font-size:26px}
 const MAIN=['Karp','Amur','Karaś','Jesiotr','Leszcz','Lin'],OTH=['Wzdręga','Płoć','Krąp','Okoń','Szczupak','Sandacz','Boleń','Sum','Węgorz','Pstrąg'],MET=['Spławik','Grunt','Feeder','Method feeder','Spinning','Mucha'],WAT=['Jezioro','Rzeka','Zalew','Staw'];
 let S={user:'',uid:'',hist:[],lakes:[],recent:[],last:'',lastNet:1,cur:null,done:null,view:'start'},D={kind:'Rekreacyjny',method:'Spławik',spot:'',comment:'',comp:'',no:''},F=null,L=null,SH=null,EN=false,DEL=false,ED=false,WX='',MSG='';
 try{Object.assign(S,JSON.parse(localStorage.getItem('wedkarz1')||'{}'))}catch(e){}
-let ST={tab:1,r:'year'},FH=false,HD=false,RN=false,NM='',FCB=false,FCT=0,FCM='';
+let ST={tab:1,r:'year'},FH=false,HD=false,RN=false,NM='',FCB=false,FCT=0,FCM='',DT=null,DR={sp:[],lake:[],met:[]};
 const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
@@ -76,7 +77,7 @@ const bk=(to,t)=>`<button type="button" class="g" style="width:auto;align-self:f
 function go(v){S.view=v;SH=null;EN=false;MSG='';RN=false;NM='';render(1)}
 const pl=(n,a,b,c)=>n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c;
 function render(top){
-  $('#app').innerHTML=SH==='fish'?fishSheet():SH==='lake'?lakeSheet():S.view==='active'?active():S.view==='summary'?summary():S.view==='stats'?stats():S.view==='hist'?histView():S.view==='setup'?setup():start();
+  $('#app').innerHTML=SH==='fish'?fishSheet():SH==='lake'?lakeSheet():SH==='det'?detView():S.view==='active'?active():S.view==='summary'?summary():S.view==='stats'?stats():S.view==='hist'?histView():S.view==='setup'?setup():start();
   save();if(top)window.scrollTo(0,0);
   if(S.view==='start'&&S.user&&!RN&&!SH)fcAuto();
 }
@@ -331,7 +332,7 @@ function inRange(d){
   if(ST.r==='month')return s.getFullYear()===n.getFullYear()&&s.getMonth()===n.getMonth();
   const y=n.getMonth()>=2?n.getFullYear():n.getFullYear()-1;return s>=new Date(y,2,1);
 }
-const bars=(rows,col)=>rows.map(r=>{const mx=Math.max(1,...rows.map(x=>x[1]));return `<div class="br"><span>${esc(r[0])}</span><i><b style="width:${Math.round(100*r[1]/mx)}%${col?';background:'+col:''}"></b></i><span class="m">${esc(r[2])}</span></div>`}).join('')||'<div class="m">Brak danych.</div>';
+const bars=(rows,col,t,w)=>rows.map((r,i)=>{const mx=Math.max(1,...rows.map(x=>x[1])),in_=`<span${w?` style="width:${w}px"`:''}>${esc(r[0])}</span><i><b style="width:${Math.round(100*r[1]/mx)}%${col?';background:'+col:''}"></b></i><span class="m"${w?' style="width:auto;white-space:nowrap"':''}>${esc(r[2])}</span>`;return t?`<button type="button" class="br" onclick="det('${t}',${i})">${in_}<span style="color:var(--ac)">›</span></button>`:`<div class="br">${in_}</div>`}).join('')||'<div class="m">Brak danych.</div>';
 function stats(){
   const a=S.hist.filter(inRange),fish=a.flatMap(d=>d.fish.map(f=>Object.assign({lake:d.lake},f)));
   const rg=[['month','Miesiąc'],['year','Rok'],['all','Wszystko']];
@@ -339,13 +340,27 @@ function stats(){
   if(!a.length)return head+'<div class="c m">Brak połowów w wybranym okresie.</div>';
   return head+(ST.tab===1?over(a,fish):recs(a,fish));
 }
+function det(t,i){const r=DR[t][i];if(!r)return;DT={t,k:r[0]};SH='det';render(1)}
+function detView(){
+  const a=S.hist.filter(inRange),T=DT.t,K=DT.k,rl={month:'Miesiąc',year:'Rok',all:'Cały okres'}[ST.r];
+  const fish=a.flatMap(d=>d.fish.map(f=>({lake:d.lake,m:d.method,sp:f.sp,g:f.g}))),top=DR.sp.map(r=>r[0]).filter(x=>x!=='Inne');
+  let sel,key,hd;
+  if(T==='sp'){if(K==='Inne'){sel=fish.filter(f=>!top.includes(f.sp));key=f=>f.sp;hd='Gatunki'}else{sel=fish.filter(f=>f.sp===K);key=f=>f.lake;hd='Łowiska'}}
+  else{sel=fish.filter(f=>(T==='lake'?f.lake:f.m)===K);key=f=>f.sp;hd='Gatunki'}
+  const rows=Object.entries(groups(sel,key)).map(([k,v])=>[k,v.length,v.length+' szt.'+(sum(v)?' · '+kg(sum(v)):'')]).sort((x,y)=>y[1]-x[1]);
+  return `<button type="button" class="g" style="width:auto;align-self:flex-start;min-height:40px;padding:0 14px;font-size:15px" onclick="SH=null;render(1)">‹ Statystyki</button>
+<div class="m">${T==='sp'?'Gatunek':T==='lake'?'Łowisko':'Metoda'} · ${rl}</div><h1>${esc(T==='sp'&&K==='Inne'?'Inne gatunki':K)}</h1>
+<div class="c sp"><div><span class="l">Ryby</span><b class="num" style="font-size:26px">${sel.length}</b></div><div style="text-align:right"><span class="l">Waga</span><b class="num" style="font-size:26px">${kg(sum(sel))}</b></div></div>
+<div class="c"><span class="l">${hd}</span>${bars(rows,null,null,130)}</div>`;
+}
 function over(a,fish){
   const sp=Object.entries(groups(fish,f=>f.sp)).map(([k,v])=>[k,v.length,v.length+' szt.']).sort((x,y)=>y[1]-x[1]);
   const top=sp.slice(0,4),rest=sp.slice(4).reduce((t,r)=>t+r[1],0);if(rest)top.push(['Inne',rest,rest+' szt.']);
   const lk=Object.entries(groups(a,d=>d.lake)).map(([k,v])=>[k,v.length,v.length+' · '+kg(sum(v.flatMap(d=>d.fish)))]).sort((x,y)=>y[1]-x[1]).slice(0,4);
   const mt=Object.entries(groups(a,d=>d.method)).map(([k,v])=>[k,v.length,v.length+' '+pl(v.length,'połów','połowy','połowów')]).sort((x,y)=>y[1]-x[1]);
+  DR={sp:top,lake:lk,met:mt};
   const tile=(l,v)=>`<div class="c" style="flex:1;padding:12px 8px;text-align:center"><span class="l" style="margin-bottom:2px">${l}</span><b class="num" style="font-size:22px">${v}</b></div>`;
-  return `<div class="sp">${tile('Połowy',a.length)}${tile('Ryby',fish.length)}${tile('Waga',kg(sum(fish)))}</div><div class="c"><span class="l">Gatunki</span>${bars(top)}</div><div class="c"><span class="l">Łowiska</span>${bars(lk)}</div><div class="c"><span class="l">Metody</span>${bars(mt,'#6fc3df')}</div>`;
+  return `<div class="sp">${tile('Połowy',a.length)}${tile('Ryby',fish.length)}${tile('Waga',kg(sum(fish)))}</div><div class="c"><span class="l">Gatunki</span>${bars(top,null,'sp')}</div><div class="c"><span class="l">Łowiska</span>${bars(lk,null,'lake')}</div><div class="c"><span class="l">Metody</span>${bars(mt,'#6fc3df','met')}</div>`;
 }
 function cols(v,labs,col,lab){
   const W=318,H=130,mx=Math.max(...v,1),n=v.length,bw=48,gp=(W-n*bw)/(n+1);let g='';
