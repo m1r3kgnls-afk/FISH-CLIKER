@@ -63,7 +63,7 @@ button.br{width:100%;background:none;border:0;color:var(--tx);font:inherit;text-
 const MAIN=['Karp','Amur','Karaś','Jesiotr','Leszcz','Lin'],OTH=['Wzdręga','Płoć','Krąp','Okoń','Szczupak','Sandacz','Boleń','Sum','Węgorz','Pstrąg'],MET=['Spławik','Grunt','Feeder','Method feeder','Spinning','Mucha'],WAT=['Jezioro','Rzeka','Zalew','Staw'];
 let S={user:'',uid:'',hist:[],lakes:[],recent:[],last:'',lastNet:1,cur:null,done:null,view:'start'},D={kind:'Rekreacyjny',method:'Spławik',spot:'',comment:'',comp:'',no:''},F=null,L=null,SH=null,EN=false,DEL=false,ED=false,WX='',MSG='';
 try{Object.assign(S,JSON.parse(localStorage.getItem('wedkarz1')||'{}'))}catch(e){}
-let ST={tab:1,r:'year'},FH=false,HD=false,RN=false,NM='',FCB=false,FCT=0,FCM='',DT=null,DR={sp:[],lake:[],met:[]};
+let ST={tab:1,r:'year',my:new Date().getFullYear(),mm:new Date().getMonth(),yy:new Date().getFullYear()},FH=false,HD=false,RN=false,NM='',FCB=false,FCT=0,FCM='',DT=null,TK='',DR={sp:[],lake:[],met:[]};
 const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
@@ -77,7 +77,7 @@ const bk=(to,t)=>`<button type="button" class="g" style="width:auto;align-self:f
 function go(v){S.view=v;SH=null;EN=false;MSG='';RN=false;NM='';render(1)}
 const pl=(n,a,b,c)=>n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c;
 function render(top){
-  $('#app').innerHTML=SH==='fish'?fishSheet():SH==='lake'?lakeSheet():SH==='det'?detView():S.view==='active'?active():S.view==='summary'?summary():S.view==='stats'?stats():S.view==='hist'?histView():S.view==='setup'?setup():start();
+  $('#app').innerHTML=SH==='fish'?fishSheet():SH==='lake'?lakeSheet():SH==='det'?detView():SH==='top'?topView():S.view==='active'?active():S.view==='summary'?summary():S.view==='stats'?stats():S.view==='hist'?histView():S.view==='setup'?setup():start();
   save();if(top)window.scrollTo(0,0);
   if(S.view==='start'&&S.user&&!RN&&!SH)fcAuto();
 }
@@ -122,8 +122,8 @@ function getWx(auto){
   if(S.cur)S.cur.wxt=Date.now();
   if(!navigator.geolocation){WX='Brak lokalizacji – wpisz pogodę ręcznie.';return render()}
   navigator.geolocation.getCurrentPosition(async p=>{
-    try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&current=temperature_2m,wind_speed_10m,pressure_msl,cloud_cover&wind_speed_unit=kmh');const c=(await r.json()).current;
-      if(S.cur)S.cur.wx={t:Math.round(c.temperature_2m),w:Math.round(c.wind_speed_10m),p:Math.round(c.pressure_msl),c:Math.round(c.cloud_cover)};WX='Pogoda z Open-Meteo, '+hm(new Date())+' · odświeża się co 10 min.'}
+    try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.coords.latitude+'&longitude='+p.coords.longitude+'&current=temperature_2m,wind_speed_10m,pressure_msl,cloud_cover,weather_code,is_day&wind_speed_unit=kmh');const c=(await r.json()).current;
+      if(S.cur)S.cur.wx={t:Math.round(c.temperature_2m),w:Math.round(c.wind_speed_10m),p:Math.round(c.pressure_msl),c:Math.round(c.cloud_cover),code:c.weather_code,day:c.is_day};if(S.cur&&c.weather_code>=51)S.cur.pc=Math.max(S.cur.pc||0,c.weather_code);WX='Pogoda z Open-Meteo, '+hm(new Date())+' · odświeża się co 10 min.'}
     catch(e){WX='Nie udało się pobrać pogody – wpisz ją ręcznie.'}
     render()},()=>{WX='Brak zgody na lokalizację – wpisz pogodę ręcznie.';render()},{timeout:10000});
 }
@@ -326,23 +326,32 @@ function imp(el){
   }catch(e){MSG='To nie jest poprawny plik kopii.'}render()};
   r.readAsText(f);
 }
-function inRange(d){
-  const n=new Date(),s=new Date(d.start);if(ST.r==='all')return true;
-  if(ST.r==='year')return s.getFullYear()===n.getFullYear();
-  if(ST.r==='month')return s.getFullYear()===n.getFullYear()&&s.getMonth()===n.getMonth();
-  const y=n.getMonth()>=2?n.getFullYear():n.getFullYear()-1;return s>=new Date(y,2,1);
+function inRange(d){const s=new Date(d.start);if(ST.r==='all')return true;if(ST.r==='year')return s.getFullYear()===ST.yy;return s.getFullYear()===ST.my&&s.getMonth()===ST.mm}
+const bars=(rows,col,t,w)=>rows.map((r,i)=>{const mx=Math.max(1,...rows.map(x=>x[1])),in_=`<span${w?` style="width:${w}px;white-space:normal;line-height:1.2"`:''}>${esc(r[0])}</span><i><b style="width:${Math.round(100*r[1]/mx)}%${col?';background:'+col:''}"></b></i><span class="m"${w?' style="width:auto;white-space:nowrap"':''}>${esc(r[2])}</span>`;return t?`<button type="button" class="br" onclick="det('${t}',${i})">${in_}<span style="color:var(--ac)">›</span></button>`:`<div class="br">${in_}</div>`}).join('')||'<div class="m">Brak danych.</div>';
+const MON=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
+const rlab=()=>ST.r==='month'?MON[ST.mm]+' '+ST.my:ST.r==='year'?String(ST.yy):'Cały okres';
+function rsel(){
+  const ds=S.hist.map(d=>new Date(d.start)),n=new Date();
+  if(ST.r==='month'){
+    const set=new Set(ds.map(d=>d.getFullYear()*12+d.getMonth()));set.add(ST.my*12+ST.mm);set.add(n.getFullYear()*12+n.getMonth());
+    return `<select class="f" aria-label="Wybierz miesiąc" onchange="const v=+this.value;ST.my=Math.floor(v/12);ST.mm=v%12;render()">${[...set].sort((x,y)=>y-x).map(v=>`<option value="${v}"${v===ST.my*12+ST.mm?' selected':''}>${MON[v%12]} ${Math.floor(v/12)}</option>`).join('')}</select>`;
+  }
+  if(ST.r==='year'){
+    const set=new Set(ds.map(d=>d.getFullYear()));set.add(ST.yy);set.add(n.getFullYear());
+    return `<select class="f" aria-label="Wybierz rok" onchange="ST.yy=+this.value;render()">${[...set].sort((x,y)=>y-x).map(y=>`<option${y===ST.yy?' selected':''}>${y}</option>`).join('')}</select>`;
+  }
+  return '';
 }
-const bars=(rows,col,t,w)=>rows.map((r,i)=>{const mx=Math.max(1,...rows.map(x=>x[1])),in_=`<span${w?` style="width:${w}px"`:''}>${esc(r[0])}</span><i><b style="width:${Math.round(100*r[1]/mx)}%${col?';background:'+col:''}"></b></i><span class="m"${w?' style="width:auto;white-space:nowrap"':''}>${esc(r[2])}</span>`;return t?`<button type="button" class="br" onclick="det('${t}',${i})">${in_}<span style="color:var(--ac)">›</span></button>`:`<div class="br">${in_}</div>`}).join('')||'<div class="m">Brak danych.</div>';
 function stats(){
   const a=S.hist.filter(inRange),fish=a.flatMap(d=>d.fish.map(f=>Object.assign({lake:d.lake},f)));
   const rg=[['month','Miesiąc'],['year','Rok'],['all','Wszystko']];
-  const head=`${bk('start','Start')}<h1>Statystyki</h1><div class="row">${ch('Przegląd',ST.tab===1,"ST.tab=1;render()")}${ch('Rekordy i pogoda',ST.tab===2,"ST.tab=2;render()")}</div><div class="row">${rg.map(([k,t])=>ch(t,ST.r===k,`ST.r='${k}';render()`)).join('')}</div>`;
+  const head=`${bk('start','Start')}<h1>Statystyki</h1><div class="row">${ch('Przegląd',ST.tab===1,"ST.tab=1;render()")}${ch('Rekordy i pogoda',ST.tab===2,"ST.tab=2;render()")}</div><div class="row">${rg.map(([k,t])=>ch(t,ST.r===k,`ST.r='${k}';render()`)).join('')}</div>${rsel()}`;
   if(!a.length)return head+'<div class="c m">Brak połowów w wybranym okresie.</div>';
   return head+(ST.tab===1?over(a,fish):recs(a,fish));
 }
 function det(t,i){const r=DR[t][i];if(!r)return;DT={t,k:r[0]};SH='det';render(1)}
 function detView(){
-  const a=S.hist.filter(inRange),T=DT.t,K=DT.k,rl={month:'Miesiąc',year:'Rok',all:'Cały okres'}[ST.r];
+  const a=S.hist.filter(inRange),T=DT.t,K=DT.k,rl=rlab();
   const fish=a.flatMap(d=>d.fish.map(f=>({lake:d.lake,m:d.method,sp:f.sp,g:f.g}))),top=DR.sp.map(r=>r[0]).filter(x=>x!=='Inne');
   let sel,key,hd;
   if(T==='sp'){if(K==='Inne'){sel=fish.filter(f=>!top.includes(f.sp));key=f=>f.sp;hd='Gatunki'}else{sel=fish.filter(f=>f.sp===K);key=f=>f.lake;hd='Łowiska'}}
@@ -353,6 +362,7 @@ function detView(){
 <div class="c sp"><div><span class="l">Ryby</span><b class="num" style="font-size:26px">${sel.length}</b></div><div style="text-align:right"><span class="l">Waga</span><b class="num" style="font-size:26px">${kg(sum(sel))}</b></div></div>
 <div class="c"><span class="l">${hd}</span>${bars(rows,null,null,130)}</div>`;
 }
+const hmin=ms=>Math.floor(ms/3600000)+' h '+pad(Math.floor(ms/60000)%60)+' min';
 function over(a,fish){
   const sp=Object.entries(groups(fish,f=>f.sp)).map(([k,v])=>[k,v.length,v.length+' szt.']).sort((x,y)=>y[1]-x[1]);
   const top=sp.slice(0,4),rest=sp.slice(4).reduce((t,r)=>t+r[1],0);if(rest)top.push(['Inne',rest,rest+' szt.']);
@@ -360,7 +370,7 @@ function over(a,fish){
   const mt=Object.entries(groups(a,d=>d.method)).map(([k,v])=>[k,v.length,v.length+' '+pl(v.length,'połów','połowy','połowów')]).sort((x,y)=>y[1]-x[1]);
   DR={sp:top,lake:lk,met:mt};
   const tile=(l,v)=>`<div class="c" style="flex:1;padding:12px 8px;text-align:center"><span class="l" style="margin-bottom:2px">${l}</span><b class="num" style="font-size:22px">${v}</b></div>`;
-  return `<div class="sp">${tile('Połowy',a.length)}${tile('Ryby',fish.length)}${tile('Waga',kg(sum(fish)))}</div><div class="c"><span class="l">Gatunki</span>${bars(top,null,'sp')}</div><div class="c"><span class="l">Łowiska</span>${bars(lk,null,'lake')}</div><div class="c"><span class="l">Metody</span>${bars(mt,'#6fc3df','met')}</div>`;
+  return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tile('Połowy',a.length)}${tile('Ryby',fish.length)}${tile('Waga',kg(sum(fish)))}${tile('Czas połowu',hmin(a.reduce((t,d)=>t+(d.end-d.start),0)))}</div><div class="c"><span class="l">Gatunki</span>${bars(top,null,'sp')}</div><div class="c"><span class="l">Łowiska</span>${bars(lk,null,'lake',120)}</div><div class="c"><span class="l">Metody</span>${bars(mt,'#6fc3df','met')}</div>`;
 }
 function cols(v,labs,col,lab){
   const W=318,H=130,mx=Math.max(...v,1),n=v.length,bw=48,gp=(W-n*bw)/(n+1);let g='';
@@ -374,9 +384,34 @@ function pw(a,key,edges,labs,col,title,unit){
   return `<div class="c"><span class="l">${title} · ryby na połów</span>${used?cols(avg,labs,col,title):''}<div class="m" style="margin-top:4px;font-size:13px">${used>=2?'Najlepiej brało przy: '+labs[bi]+' '+unit+'.':'Za mało danych z pogodą. Wpisuj ją podczas połowów.'}</div></div>`;
 }
 function recs(a,fish){
-  const best=Object.values(groups(fish.filter(f=>f.g>0),f=>f.sp)).map(v=>v.sort((x,y)=>y.g-x.g)[0]).sort((x,y)=>y.g-x.g).slice(0,3);
-  const rows=best.map(f=>`<div class="ln" style="border-top:1px solid var(--ln);padding:6px 0"><div><div>${esc(f.sp)}</div><div class="m" style="font-size:13px">${esc(f.lake)} · ${new Date(f.ts).toLocaleDateString('pl-PL',{day:'numeric',month:'long'})}</div></div><b class="num">${kg(f.g)}</b></div>`).join('')||'<div class="m">Brak ryb z zapisaną wagą.</div>';
-  return `<div class="c"><span class="l">Rekordy</span>${rows}</div>`+pw(a,'p',[1005,1015,1025],['&lt;1005','1005–1015','1015–1025','&gt;1025'],'#6fc3df','Ciśnienie a połów','hPa')+pw(a,'t',[5,12,18],['&lt;5°','5–12°','12–18°','&gt;18°'],'#f2b441','Temperatura a połów','°C');
+  const best=Object.values(groups(fish.filter(f=>f.g>0),f=>f.sp)).map(v=>v.sort((x,y)=>y.g-x.g)[0]).sort((x,y)=>y.g-x.g);
+  DR.rec=best.map(f=>f.sp);
+  const rows=best.map((f,i)=>`<button type="button" class="rw" style="align-items:center" onclick="top10(${i})"><div><div>${esc(f.sp)}</div><div class="m" style="font-size:13px">${esc(f.lake)} · ${new Date(f.ts).toLocaleDateString('pl-PL',{day:'numeric',month:'long'})}</div></div><span class="num" style="white-space:nowrap">${kg(f.g)} <span style="color:var(--ac)">›</span></span></button>`).join('')||'<div class="m">Brak ryb z zapisaną wagą.</div>';
+  return `<div class="c"><span class="l">Rekordy · dotknij gatunek, aby zobaczyć top 10</span>${rows}</div>`+pw(a,'p',[1005,1015,1025],['&lt;1005','1005–1015','1015–1025','&gt;1025'],'#6fc3df','Ciśnienie a połów','hPa')+cw(a);
+}
+function cond(d){
+  const w=d.wx||{},h=new Date(d.start).getHours(),pc=d.pc||0;
+  const c=pc>=51?pc:w.code;
+  if(c!=null&&c!==''){if(c>=95)return 'Burza';if((c>=71&&c<=77)||c===85||c===86)return 'Śnieg';if((c>=51&&c<=67)||(c>=80&&c<=82))return 'Deszcz'}
+  if(w.day===0||(w.day===undefined&&(h<5||h>=21)))return 'Noc';
+  if(c!=null&&c!=='')return c<=1?'Słonecznie':c===2?'Częściowo pochmurno':'Pochmurno';
+  const k=w.c;if(k===undefined||k===null||k==='')return null;
+  return k<20?'Słonecznie':k<60?'Częściowo pochmurno':'Pochmurno';
+}
+function cw(a){
+  const o=['Słonecznie','Częściowo pochmurno','Pochmurno','Deszcz','Śnieg','Burza','Noc'],g={};
+  a.forEach(d=>{const k=cond(d);if(k)(g[k]=g[k]||[]).push(d)});
+  const rows=o.filter(k=>g[k]).map(k=>{const n=g[k].length,avg=Math.round(10*g[k].reduce((t,d)=>t+d.fish.length,0)/n)/10;return [k,avg,String(avg).replace('.',',')+' ryb · '+n+' '+pl(n,'połów','połowy','połowów')]});
+  const best=rows.length>=2?rows.slice().sort((x,y)=>y[1]-x[1])[0][0]:'';
+  return `<div class="c"><span class="l">Warunki atmosferyczne a połów · ryby na połów</span>${rows.length?bars(rows,'#f2b441',null,115):''}<div class="m" style="margin-top:4px;font-size:13px">${best?'Najlepiej brało: '+best.toLowerCase()+'.':'Za mało danych o pogodzie. Rodzaj pogody zapisuje się przy automatycznym pobieraniu.'}</div></div>`;
+}
+function top10(i){TK=DR.rec[i];if(!TK)return;SH='top';render(1)}
+function topView(){
+  const a=S.hist.filter(inRange),rl=rlab();
+  const all=a.flatMap(d=>d.fish.filter(f=>f.sp===TK&&f.g>0).map(f=>({g:f.g,lake:d.lake,ts:f.ts,m:d.method,note:f.note}))).sort((x,y)=>y.g-x.g),t=all.slice(0,10);
+  return `<button type="button" class="g" style="width:auto;align-self:flex-start;min-height:40px;padding:0 14px;font-size:15px" onclick="SH=null;render(1)">‹ Statystyki</button>
+<div class="m">Największe ryby · ${rl}</div><h1>${esc(TK)}: top ${t.length}</h1>
+<div class="c">${t.map((f,i)=>`<div class="ln" style="align-items:flex-start;gap:10px;padding:8px 0;${i?'border-top:1px solid var(--ln)':''}"><b class="num" style="width:30px;flex:none">${i+1}.</b><div style="flex:1;min-width:0"><div>${esc(f.lake)}</div><div class="m" style="font-size:13px">${new Date(f.ts).toLocaleDateString('pl-PL',{day:'numeric',month:'long',year:'numeric'})} · ${esc(f.m)}${f.note?' · '+esc(f.note):''}</div></div><b class="num" style="white-space:nowrap">${kg(f.g)}</b></div>`).join('')||'<div class="m">Brak ryb z zapisaną wagą.</div>'}</div>`;
 }
 if(S.view==='active'&&!S.cur||S.view==='summary'&&!S.done||S.view==='setup')S.view='start';
 render(1);
