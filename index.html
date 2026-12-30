@@ -196,6 +196,21 @@ function text(d){
   const nt=d.fish.filter(f=>f.note);if(nt.length){L.push('','Notatki:');nt.forEach(f=>L.push('- '+hm(new Date(f.ts))+' '+f.sp+': '+f.note))}
   return L.join('\n');
 }
+function tl(d){
+  const f=d.fish.slice().sort((a,b)=>a.ts-b.ts);if(!f.length)return '';
+  const t0=d.start,t1=Math.max(d.end,f[f.length-1].ts,t0+60000),W=Math.max(318,Math.round((t1-t0)/3600000*88)+28),H=112,x0=14,x1=W-14,sx=t=>x0+(x1-x0)*(Math.min(Math.max(t,t0),t1)-t0)/(t1-t0),last=[-99,-99,-99];
+  let g=`<line x1="${x0}" x2="${x1}" y1="84" y2="84" stroke="#3b6469" stroke-width="2" stroke-linecap="round"/>`;
+  const q=new Date(t0);q.setMinutes(0,0,0);
+  for(let m=q.getTime();m<t1;m+=900000){
+    if(m<=t0)continue;const x=sx(m).toFixed(1),mi=new Date(m).getMinutes(),big=mi===0,mid=mi===30,y1=big?79:mid?81:83,y2=big?89:mid?87:85;
+    g+=`<line x1="${x}" x2="${x}" y1="${y1}" y2="${y2}" stroke="#3b6469" stroke-width="2"/>`;
+    if(x>=x0+42&&x<=x1-48)g+=`<text x="${x}" y="102" text-anchor="middle" font-size="${big?10:8.5}" fill="#9db8b4">${big?pad(new Date(m).getHours())+':00':mi}</text>`;
+  }
+  f.forEach(x=>{const px=sx(x.ts);let L=last.findIndex(v=>v<px-15);if(L<0)L=last.indexOf(Math.min(...last));last[L]=px;const cy=70-L*17;
+    g+=`<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="84" y2="${cy}" stroke="#f2b441" stroke-width="2" opacity=".45"/><circle cx="${px.toFixed(1)}" cy="${cy}" r="6" fill="#f2b441"/>`});
+  g+=`<text x="${x0}" y="102" font-size="11" fill="#eef5f3">${hm(new Date(t0))}</text><text x="${x1}" y="102" text-anchor="end" font-size="11" fill="#eef5f3">${hm(new Date(t1))}</text>`;
+  return `<div class="c"><span class="l">Linia czasu połowu</span><div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Linia czasu: momenty złowienia ${f.length} ryb" style="display:block;max-width:none;width:${W>318?W+'px':'100%'}">${g}</svg></div>${W>318?'<div class="m" style="font-size:12px;margin-top:4px">Przesuń w lewo i prawo</div>':''}</div>`;
+}
 function summary(){
   const d=S.done,r=report(d),t=text(d);
   return `<h1>Podsumowanie połowu</h1>
@@ -203,6 +218,7 @@ function summary(){
 <div class="kp"><div class="c"><span class="l">Ryby</span><b class="num">${r.n}</b></div><div class="c"><span class="l">Waga</span><b class="num">${kg(r.tot)}</b></div><div class="c"><span class="l">Czas trwania</span><b class="num" style="font-size:20px">${r.dur}</b></div><div class="c"><span class="l">Czas połowu</span><b class="num" style="font-size:20px">${hm(new Date(d.start))}–${hm(new Date(d.end))}</b></div></div>
 ${r.big?`<div class="c"><span class="l">Największa ryba</span>${esc(r.big.sp)} · ${kg(r.big.g)}</div>`:''}
 <div class="c"><span class="l">Gatunki</span>${r.sp.length?r.sp.map(([s,a])=>`<div class="ln"><span>${esc(s)}</span><span class="m">${a.length} szt. · ${kg(sum(a))}</span></div>`).join(''):'<div class="m">Brak złowionych ryb.</div>'}</div>
+${tl(d)}
 ${r.nets.length?`<div class="c"><span class="l">Siatki</span>${r.nets.map(([i,c,g])=>`<div class="ln"><span>Siatka ${i}</span><span class="m">${c} szt. · ${kg(g)}</span></div>`).join('')}</div>`:''}
 ${r.wl?`<div class="c"><span class="l">Warunki</span><div class="m">${esc(r.wl)}</div></div>`:''}
 <a class="b" href="mailto:?subject=${encodeURIComponent('Podsumowanie połowu – '+d.lake)}&body=${encodeURIComponent(t)}">Wyślij mailem</a>
@@ -373,21 +389,24 @@ function over(a,fish){
   return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tile('Połowy',a.length)}${tile('Ryby',fish.length)}${tile('Waga',kg(sum(fish)))}${tile('Czas połowu',hmin(a.reduce((t,d)=>t+(d.end-d.start),0)))}</div><div class="c"><span class="l">Gatunki</span>${bars(top,null,'sp')}</div><div class="c"><span class="l">Łowiska</span>${bars(lk,null,'lake',120)}</div><div class="c"><span class="l">Metody</span>${bars(mt,'#6fc3df','met')}</div>`;
 }
 function cols(v,labs,col,lab){
-  const W=318,H=130,mx=Math.max(...v,1),n=v.length,bw=48,gp=(W-n*bw)/(n+1);let g='';
-  v.forEach((x,i)=>{const X=gp+i*(bw+gp),h=(H-40)*x/mx,Y=H-22-h;g+=`<rect x="${X.toFixed(1)}" y="${Y.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="6" fill="${col}"/><text x="${(X+bw/2).toFixed(1)}" y="${(Y-5).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#eef5f3">${x}</text><text x="${(X+bw/2).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" fill="#9db8b4">${labs[i]}</text>`});
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${lab}" style="display:block">${g}</svg>`;
+  const n=v.length,bw=46,gp=10,W=Math.max(318,n*(bw+gp)+gp),off=(W-(n*(bw+gp)+gp))/2,mx=Math.max(...v,1),lm=Math.max(...labs.map(l=>l.split('|').length)),H=116+lm*12,base=H-lm*12-8;let g='';
+  v.forEach((x,i)=>{const X=gp+i*(bw+gp)+off,h=(base-26)*x/mx,Y=base-h,L=labs[i].split('|'),cx=(X+bw/2).toFixed(1);
+    g+=`<rect x="${X.toFixed(1)}" y="${Y.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="5" fill="${col}"/><text x="${cx}" y="${(Y-5).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#eef5f3">${String(x).replace('.',',')}</text>`+L.map((t,k)=>`<text x="${cx}" y="${base+14+k*12}" text-anchor="middle" font-size="10" fill="#9db8b4">${t}</text>`).join('')});
+  return `<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${lab}" style="display:block;max-width:none;width:${W>318?W+'px':'100%'}">${g}</svg></div>${W>318?'<div class="m" style="font-size:12px">Przesuń w lewo i prawo</div>':''}`;
 }
 function pw(a,key,edges,labs,col,title,unit){
   const s=Array(labs.length).fill(0),c=Array(labs.length).fill(0);
   a.forEach(d=>{const v=d.wx&&d.wx[key];if(v===undefined||v===null||v===''||isNaN(v))return;let i=edges.findIndex(e=>v<e);if(i<0)i=edges.length;s[i]+=d.fish.length;c[i]++});
-  const avg=s.map((x,i)=>c[i]?Math.round(10*x/c[i])/10:0),used=c.filter(x=>x>0).length,bi=avg.indexOf(Math.max(...avg));
-  return `<div class="c"><span class="l">${title} · ryby na połów</span>${used?cols(avg,labs,col,title):''}<div class="m" style="margin-top:4px;font-size:13px">${used>=2?'Najlepiej brało przy: '+labs[bi]+' '+unit+'.':'Za mało danych z pogodą. Wpisuj ją podczas połowów.'}</div></div>`;
+  const avg=s.map((x,i)=>c[i]?Math.round(10*x/c[i])/10:0),used=c.filter(x=>x>0).length,bi=avg.indexOf(Math.max(...avg)),lo=c.findIndex(x=>x>0),hi=c.map(x=>x>0).lastIndexOf(true);
+  return `<div class="c"><span class="l">${title} · ryby na połów</span>${used?cols(avg.slice(lo,hi+1),labs.slice(lo,hi+1),col,title):''}<div class="m" style="margin-top:4px;font-size:13px">${used>=2?'Najlepiej brało przy: '+labs[bi].replace('|','')+' '+unit+'.':'Za mało danych z pogodą. Wpisuj ją podczas połowów.'}</div></div>`;
 }
+const TE=[0,5,10,15,20,25,30],TLB=['&lt;0',...TE.slice(0,-1).map(e=>e+'–|'+(e+5)),'&gt;30'];
+const PE=[1000,1005,1010,1015,1020,1025,1030],PL=['&lt;1000',...PE.slice(0,-1).map(e=>e+'–|'+(e+5)),'&gt;1030'];
 function recs(a,fish){
   const best=Object.values(groups(fish.filter(f=>f.g>0),f=>f.sp)).map(v=>v.sort((x,y)=>y.g-x.g)[0]).sort((x,y)=>y.g-x.g);
   DR.rec=best.map(f=>f.sp);
   const rows=best.map((f,i)=>`<button type="button" class="rw" style="align-items:center" onclick="top10(${i})"><div><div>${esc(f.sp)}</div><div class="m" style="font-size:13px">${esc(f.lake)} · ${new Date(f.ts).toLocaleDateString('pl-PL',{day:'numeric',month:'long'})}</div></div><span class="num" style="white-space:nowrap">${kg(f.g)} <span style="color:var(--ac)">›</span></span></button>`).join('')||'<div class="m">Brak ryb z zapisaną wagą.</div>';
-  return `<div class="c"><span class="l">Rekordy · dotknij gatunek, aby zobaczyć top 10</span>${rows}</div>`+pw(a,'p',[1005,1015,1025],['&lt;1005','1005–1015','1015–1025','&gt;1025'],'#6fc3df','Ciśnienie a połów','hPa')+cw(a);
+  return `<div class="c"><span class="l">Rekordy · dotknij gatunek, aby zobaczyć top 10</span>${rows}</div>`+pw(a,'p',PE,PL,'#6fc3df','Ciśnienie a połów','hPa')+pw(a,'t',TE,TLB,'#f2b441','Temperatura a połów','°C')+cw(a);
 }
 function cond(d){
   const w=d.wx||{},h=new Date(d.start).getHours(),pc=d.pc||0;
@@ -401,9 +420,9 @@ function cond(d){
 function cw(a){
   const o=['Słonecznie','Częściowo pochmurno','Pochmurno','Deszcz','Śnieg','Burza','Noc'],g={};
   a.forEach(d=>{const k=cond(d);if(k)(g[k]=g[k]||[]).push(d)});
-  const rows=o.filter(k=>g[k]).map(k=>{const n=g[k].length,avg=Math.round(10*g[k].reduce((t,d)=>t+d.fish.length,0)/n)/10;return [k,avg,String(avg).replace('.',',')+' ryb · '+n+' '+pl(n,'połów','połowy','połowów')]});
-  const best=rows.length>=2?rows.slice().sort((x,y)=>y[1]-x[1])[0][0]:'';
-  return `<div class="c"><span class="l">Warunki atmosferyczne a połów · ryby na połów</span>${rows.length?bars(rows,'#f2b441',null,115):''}<div class="m" style="margin-top:4px;font-size:13px">${best?'Najlepiej brało: '+best.toLowerCase()+'.':'Za mało danych o pogodzie. Rodzaj pogody zapisuje się przy automatycznym pobieraniu.'}</div></div>`;
+  const ks=o.filter(k=>g[k]),avg=ks.map(k=>Math.round(10*g[k].reduce((t,d)=>t+d.fish.length,0)/g[k].length)/10),labs=ks.map(k=>k.replace(' ','|')+'|'+g[k].length+' poł.');
+  const best=ks.length>=2?ks[avg.indexOf(Math.max(...avg))]:'';
+  return `<div class="c"><span class="l">Warunki atmosferyczne a połów · ryby na połów</span>${ks.length?cols(avg,labs,'#f2b441','Warunki atmosferyczne'):''}<div class="m" style="margin-top:4px;font-size:13px">${best?'Najlepiej brało: '+best.toLowerCase()+'.':'Za mało danych o pogodzie. Rodzaj pogody zapisuje się przy automatycznym pobieraniu.'}</div></div>`;
 }
 function top10(i){TK=DR.rec[i];if(!TK)return;SH='top';render(1)}
 function topView(){
